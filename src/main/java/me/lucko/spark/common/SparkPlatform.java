@@ -107,7 +107,7 @@ public class SparkPlatform {
         this.configuration = Configuration.combining(
                 RuntimeConfiguration.SYSTEM_PROPERTIES,
                 RuntimeConfiguration.ENVIRONMENT_VARIABLES,
-                new FileConfiguration(this.plugin.getPluginDirectory().resolve("config.json"))
+                new FileConfiguration(this.plugin.getConfigDirectory().resolve("config.json"))
         );
 
         this.viewerUrl = this.configuration.getString("viewerUrl", "https://spark.lucko.me/");
@@ -290,14 +290,14 @@ public class SparkPlatform {
     }
 
     public Path resolveSaveFile(String prefix, String extension) {
-        Path pluginFolder = this.plugin.getPluginDirectory();
+        Path saveFolder = this.plugin.getSaveDirectory();
         try {
-            Files.createDirectories(pluginFolder);
+            Files.createDirectories(saveFolder);
         } catch (IOException e) {
             // ignore
         }
 
-        return pluginFolder.resolve(prefix + "-" + DATE_TIME_FORMATTER.format(LocalDateTime.now()) + "." + extension);
+        return saveFolder.resolve(prefix + "-" + DATE_TIME_FORMATTER.format(LocalDateTime.now()) + "." + extension);
     }
 
     public boolean hasPermissionForAnyCommand(CommandSender sender) {

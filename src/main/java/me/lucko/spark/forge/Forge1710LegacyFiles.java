@@ -43,7 +43,8 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
- * Older builds kept spark's files directly in {@code config/}; they now live in {@code config/spark/}.
+ * Older builds kept spark's files directly in {@code config/}. Their settings belong in {@code config/spark/} and their
+ * activity log in the {@code spark/} folder beside {@code config/}.
  * Only files that are recognisably spark's are touched, since names like {@code config.json} are generic.
  */
 public final class Forge1710LegacyFiles {
@@ -66,19 +67,16 @@ public final class Forge1710LegacyFiles {
     }
 
     /**
-     * Moves spark's old files from {@code configDir} into {@code sparkDir} and empties its old temp folders.
-     * Each step runs on its own, so one failure doesn't stop the others.
+     * Moves spark's old settings from {@code configDir} into {@code sparkConfigDir} and its old activity log into
+     * {@code dataDir}, and empties its old temp folders. Each step runs on its own, so one failure doesn't stop the others.
      *
      * @param client whether this is a client, which also had {@code tmp-client}
      * @return a description of each change, for logging
      */
-    public static List<String> migrate(Path configDir, Path sparkDir, boolean client, BiConsumer<String, IOException> onFailure) {
+    public static List<String> migrate(Path configDir, Path sparkConfigDir, Path dataDir, boolean client, BiConsumer<String, IOException> onFailure) {
         List<String> changes = new ArrayList<>();
-        moveIf(configDir.resolve("config.json"), sparkDir, Forge1710LegacyFiles::isSparkConfig, changes, onFailure);
-        if (hasUnmovedConfig(configDir, sparkDir)) {
-            return changes; // spark stays in config/ this time, so leave the rest there too
-        }
-        moveIf(configDir.resolve("activity.json"), sparkDir, Forge1710LegacyFiles::isActivityLog, changes, onFailure);
+        moveIf(configDir.resolve("config.json"), sparkConfigDir, Forge1710LegacyFiles::isSparkConfig, changes, onFailure);
+        moveIf(configDir.resolve("activity.json"), dataDir, Forge1710LegacyFiles::isActivityLog, changes, onFailure);
         for (String tmp : client ? new String[]{"tmp", "tmp-client"} : new String[]{"tmp"}) {
             Path dir = configDir.resolve(tmp);
             try {
@@ -93,12 +91,12 @@ public final class Forge1710LegacyFiles {
     }
 
     /**
-     * Whether {@code config.json} in {@code configDir} holds spark settings that weren't moved to {@code sparkDir}
+     * Whether {@code config.json} in {@code configDir} holds spark settings that weren't moved to {@code sparkConfigDir}
      * (both moving and copying failed), so spark should keep using the old folder for now.
      */
-    public static boolean hasUnmovedConfig(Path configDir, Path sparkDir) {
+    public static boolean hasUnmovedConfig(Path configDir, Path sparkConfigDir) {
         Path legacy = configDir.resolve("config.json");
-        return Files.isRegularFile(legacy) && !Files.exists(sparkDir.resolve("config.json")) && isSparkConfig(readJson(legacy));
+        return Files.isRegularFile(legacy) && !Files.exists(sparkConfigDir.resolve("config.json")) && isSparkConfig(readJson(legacy));
     }
 
     /** False for symlinks and Windows junctions, which may point at files that aren't this instance's. */
@@ -109,13 +107,13 @@ public final class Forge1710LegacyFiles {
         return dir.toRealPath().equals(configDir.toRealPath().resolve(dir.getFileName()));
     }
 
-    private static void moveIf(Path file, Path sparkDir, Predicate<JsonElement> check, List<String> changes, BiConsumer<String, IOException> onFailure) {
-        Path target = sparkDir.resolve(file.getFileName());
+    private static void moveIf(Path file, Path targetDir, Predicate<JsonElement> check, List<String> changes, BiConsumer<String, IOException> onFailure) {
+        Path target = targetDir.resolve(file.getFileName());
         if (!Files.isRegularFile(file) || Files.exists(target) || !check.test(readJson(file))) {
             return;
         }
         try {
-            Files.createDirectories(sparkDir);
+            Files.createDirectories(targetDir);
             if (Files.isSymbolicLink(file)) {
                 // moving would move the link itself, breaking a relative one: copy what it points to instead
                 copy(file, target);

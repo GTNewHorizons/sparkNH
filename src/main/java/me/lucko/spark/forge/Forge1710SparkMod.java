@@ -45,6 +45,8 @@ import java.nio.file.Path;
 public class Forge1710SparkMod {
 
     private Path configDirectory;
+    private Path dataDirectory;
+    private Path dumpDirectory;
     private Forge1710ServerSparkPlugin activeServerPlugin;
 
     public String getVersion() {
@@ -57,17 +59,19 @@ public class Forge1710SparkMod {
     public void preInit(FMLPreInitializationEvent e) {
         excludeAgentFromTransformers(e);
         Path configDir = e.getModConfigurationDirectory().toPath();
-        Path sparkDir = configDir.resolve("spark");
+        Path sparkConfigDir = configDir.resolve("spark");
+        this.dataDirectory = configDir.resolveSibling("spark");
+        this.dumpDirectory = this.dataDirectory.resolve("dumps");
         boolean client = FMLCommonHandler.instance().getSide() == Side.CLIENT;
-        for (String change : Forge1710LegacyFiles.migrate(configDir, sparkDir, client, e.getModLog()::warn)) {
+        for (String change : Forge1710LegacyFiles.migrate(configDir, sparkConfigDir, this.dataDirectory, client, e.getModLog()::warn)) {
             e.getModLog().info(change);
         }
-        if (Forge1710LegacyFiles.hasUnmovedConfig(configDir, sparkDir)) {
+        if (Forge1710LegacyFiles.hasUnmovedConfig(configDir, sparkConfigDir)) {
             // keep the old settings (e.g. a private upload server) rather than starting on defaults
-            e.getModLog().warn("Could not move config/config.json to config/spark/, using config/ for spark's files until it can");
+            e.getModLog().warn("Could not move config/config.json to config/spark/, using config/ for spark's settings until it can");
             this.configDirectory = configDir;
         } else {
-            this.configDirectory = sparkDir;
+            this.configDirectory = sparkConfigDir;
         }
     }
 
@@ -111,5 +115,19 @@ public class Forge1710SparkMod {
             throw new IllegalStateException("Config directory not set");
         }
         return this.configDirectory;
+    }
+
+    public Path getDataDirectory() {
+        if (this.dataDirectory == null) {
+            throw new IllegalStateException("Data directory not set");
+        }
+        return this.dataDirectory;
+    }
+
+    public Path getDumpDirectory() {
+        if (this.dumpDirectory == null) {
+            throw new IllegalStateException("Dump directory not set");
+        }
+        return this.dumpDirectory;
     }
 }

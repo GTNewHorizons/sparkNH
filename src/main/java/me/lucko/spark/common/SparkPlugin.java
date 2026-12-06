@@ -61,6 +61,24 @@ public interface SparkPlugin extends Logger {
     Path getPluginDirectory();
 
     /**
+     * Gets the directory of the plugin's config.json.
+     *
+     * @return the config directory
+     */
+    default Path getConfigDirectory() {
+        return getPluginDirectory();
+    }
+
+    /**
+     * Gets the directory of profiles, heap summaries and heap dumps saved to a file.
+     *
+     * @return the save directory
+     */
+    default Path getSaveDirectory() {
+        return getPluginDirectory();
+    }
+
+    /**
      * Gets the name used for the plugin command.
      *
      * @return the plugin command name
