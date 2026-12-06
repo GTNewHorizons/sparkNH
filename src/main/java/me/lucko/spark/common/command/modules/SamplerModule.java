@@ -166,9 +166,9 @@ public class SamplerModule implements CommandModule {
         }
 
         int timeoutSeconds = arguments.intFlag("timeout");
-        if (timeoutSeconds != -1 && timeoutSeconds <= 10) {
+        if (timeoutSeconds != -1 && timeoutSeconds < 10) {
             resp.replyPrefixed(text("The specified timeout is not long enough for accurate results to be formed. " +
-                    "Please choose a value greater than 10.", RED));
+                    "Please choose a value of at least 10.", RED));
             return;
         }
 
