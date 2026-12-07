@@ -231,9 +231,68 @@ public class Forge1710LegacyFilesTest {
         assertFalse(Files.isSymbolicLink(sparkConfig.resolve("config.json")));
     }
 
+    @Test
+    public void movesFilesFromThe1_0Folder(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
+        Path sparkConfig = config.resolve("spark");
+        write(sparkConfig.resolve("config.json"), SPARK_CONFIG);
+        write(sparkConfig.resolve("activity.json"), ACTIVITY_LOG);
+        write(sparkConfig.resolve("profile-2026-01-02_03.04.05.sparkprofile"), "p");
+        write(sparkConfig.resolve("heapsummary-2026-01-02_03.04.05.sparkheap"), "s");
+        write(sparkConfig.resolve("heap-2026-01-02_03.04.05.hprof"), "h");
+        write(sparkConfig.resolve("profile-notes.txt"), "mine");
+        new TemporaryFiles(sparkConfig.resolve("tmp"));
+        new TemporaryFiles(sparkConfig.resolve("tmp-client"));
+        Path data = minecraft.resolve("spark");
+        Path dumps = data.resolve("dumps");
+
+        assertEquals(6, migrate(minecraft, config, true, NO_FAILURES).size());
+
+        assertEquals(SPARK_CONFIG, read(sparkConfig.resolve("config.json")));
+        assertEquals(ACTIVITY_LOG, read(data.resolve("activity.json")));
+        assertEquals("p", read(dumps.resolve("profile-2026-01-02_03.04.05.sparkprofile")));
+        assertEquals("s", read(dumps.resolve("heapsummary-2026-01-02_03.04.05.sparkheap")));
+        assertEquals("h", read(dumps.resolve("heap-2026-01-02_03.04.05.hprof")));
+        assertTrue(Files.exists(sparkConfig.resolve("profile-notes.txt")));
+        assertFalse(Files.exists(sparkConfig.resolve("activity.json")));
+        assertFalse(Files.exists(sparkConfig.resolve("tmp")));
+        assertFalse(Files.exists(sparkConfig.resolve("tmp-client")));
+    }
+
+    @Test
+    public void movesSavedFilesFromConfig(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
+        write(config.resolve("heap-2026-01-02_03.04.05.phd"), "h");
+        write(config.resolve("profile.sparkprofile"), "other");
+        Path dumps = minecraft.resolve("spark").resolve("dumps");
+        write(dumps.resolve("profile-2026-01-02_03.04.05.sparkprofile"), "new");
+        write(config.resolve("profile-2026-01-02_03.04.05.sparkprofile"), "old");
+
+        assertEquals(1, migrate(minecraft, config, false, NO_FAILURES).size());
+
+        assertEquals("h", read(dumps.resolve("heap-2026-01-02_03.04.05.phd")));
+        assertEquals("new", read(dumps.resolve("profile-2026-01-02_03.04.05.sparkprofile")));
+        assertEquals("old", read(config.resolve("profile-2026-01-02_03.04.05.sparkprofile")));
+        assertTrue(Files.exists(config.resolve("profile.sparkprofile")));
+    }
+
+    @Test
+    public void prefersThe1_0ActivityLog(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
+        String older = ACTIVITY_LOG.replace("\"time\":1", "\"time\":0");
+        write(config.resolve("activity.json"), older);
+        write(config.resolve("spark").resolve("activity.json"), ACTIVITY_LOG);
+
+        migrate(minecraft, config, false, NO_FAILURES);
+
+        assertEquals(ACTIVITY_LOG, read(minecraft.resolve("spark").resolve("activity.json")));
+        assertEquals(older, read(config.resolve("activity.json")));
+    }
+
     /** Runs the migration with the folders of an instance: {@code config/spark/} for settings, {@code spark/} for data. */
     private static List<String> migrate(Path minecraft, Path config, boolean client, BiConsumer<String, IOException> onFailure) {
-        return Forge1710LegacyFiles.migrate(config, config.resolve("spark"), minecraft.resolve("spark"), client, onFailure);
+        Path data = minecraft.resolve("spark");
+        return Forge1710LegacyFiles.migrate(config, config.resolve("spark"), data, data.resolve("dumps"), client, onFailure);
     }
 
     private static boolean link(Path link, Path target) throws Exception {

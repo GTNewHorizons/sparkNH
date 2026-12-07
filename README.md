@@ -101,8 +101,9 @@ On a server, commands need op (or being the host of a LAN or single-player world
 
 Upstream's [documentation](https://spark.lucko.me/docs) covers every command and flag in detail.
 
-On startup, spark moves the files older versions left in `config/` and `config/spark/` to the folders listed under
-**Files** above.
+On startup, spark moves the settings, activity log, saved profiles and heap dumps that older versions left in `config/`
+or `config/spark/` to the folders listed under **Files** above, and clears its old `tmp` folders there. A file that
+already exists in the new folder is never overwritten.
 
 If `config.json` can't be read (a typo, say), spark logs a warning and uses default settings, and leaves the file
 alone so you can fix it. An unreadable activity log is started over. Both files are saved in a way that a crash

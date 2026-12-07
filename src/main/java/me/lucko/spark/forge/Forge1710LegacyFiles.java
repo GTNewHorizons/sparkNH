@@ -43,8 +43,9 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 /**
- * Older builds kept spark's files directly in {@code config/}. Their settings belong in {@code config/spark/} and their
- * activity log in the {@code spark/} folder beside {@code config/}.
+ * Moves spark's files from where older builds kept them: directly in {@code config/} (before 1.0.0) or in
+ * {@code config/spark/} (1.0.x). Settings belong in {@code config/spark/}, the activity log in the {@code spark/} folder
+ * beside {@code config/}, and saved profiles and heap dumps in {@code spark/dumps/}.
  * Only files that are recognisably spark's are touched, since names like {@code config.json} are generic.
  */
 public final class Forge1710LegacyFiles {
@@ -62,29 +63,38 @@ public final class Forge1710LegacyFiles {
     private static final Pattern TMP_FILE = Pattern.compile("spark-[0-9a-f]+-(libasyncProfiler\\.so|profile-data\\.jfr)\\.tmp");
     private static final String TMP_README_FIRST_LINE = "# What is this directory?";
     private static final String TMP_README_LAST_LINE = "tl;dr: spark uses this folder to store some temporary data.";
+    // names SparkPlatform.resolveSaveFile gives saved profiles, heap summaries and heap dumps
+    private static final Pattern SAVED_FILE = Pattern.compile(
+            "(profile|heapsummary|heap)-\\d{4}-\\d{2}-\\d{2}_\\d{2}\\.\\d{2}\\.\\d{2}\\.(sparkprofile|sparkheap|hprof|phd)");
 
     private Forge1710LegacyFiles() {
     }
 
     /**
-     * Moves spark's old settings from {@code configDir} into {@code sparkConfigDir} and its old activity log into
-     * {@code dataDir}, and empties its old temp folders. Each step runs on its own, so one failure doesn't stop the others.
+     * Moves spark's old settings into {@code sparkConfigDir}, its old activity log into {@code dataDir} and its old saved
+     * files into {@code dumpDir}, and empties its old temp folders. Each step runs on its own, so one failure doesn't stop
+     * the others.
      *
      * @param client whether this is a client, which also had {@code tmp-client}
      * @return a description of each change, for logging
      */
-    public static List<String> migrate(Path configDir, Path sparkConfigDir, Path dataDir, boolean client, BiConsumer<String, IOException> onFailure) {
+    public static List<String> migrate(Path configDir, Path sparkConfigDir, Path dataDir, Path dumpDir, boolean client, BiConsumer<String, IOException> onFailure) {
         List<String> changes = new ArrayList<>();
         moveIf(configDir.resolve("config.json"), sparkConfigDir, Forge1710LegacyFiles::isSparkConfig, changes, onFailure);
+        // 1.0.x first: it is newer than a log left in config/
+        moveIf(sparkConfigDir.resolve("activity.json"), dataDir, Forge1710LegacyFiles::isActivityLog, changes, onFailure);
         moveIf(configDir.resolve("activity.json"), dataDir, Forge1710LegacyFiles::isActivityLog, changes, onFailure);
-        for (String tmp : client ? new String[]{"tmp", "tmp-client"} : new String[]{"tmp"}) {
-            Path dir = configDir.resolve(tmp);
-            try {
-                if (isRealDirectory(configDir, dir) && isSparkTmpDir(dir)) {
-                    removeSparkTmpFiles(dir, changes);
+        for (Path oldDir : new Path[]{sparkConfigDir, configDir}) {
+            moveSavedFiles(oldDir, dumpDir, changes, onFailure);
+            for (String tmp : client ? new String[]{"tmp", "tmp-client"} : new String[]{"tmp"}) {
+                Path dir = oldDir.resolve(tmp);
+                try {
+                    if (isRealDirectory(oldDir, dir) && isSparkTmpDir(dir)) {
+                        removeSparkTmpFiles(dir, changes);
+                    }
+                } catch (IOException e) {
+                    onFailure.accept("Failed to clean up spark's old temp folder " + dir, e);
                 }
-            } catch (IOException e) {
-                onFailure.accept("Failed to clean up spark's old temp folder " + dir, e);
             }
         }
         return changes;
@@ -100,11 +110,42 @@ public final class Forge1710LegacyFiles {
     }
 
     /** False for symlinks and Windows junctions, which may point at files that aren't this instance's. */
-    private static boolean isRealDirectory(Path configDir, Path dir) throws IOException {
+    private static boolean isRealDirectory(Path parent, Path dir) throws IOException {
         if (!Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)) {
             return false;
         }
-        return dir.toRealPath().equals(configDir.toRealPath().resolve(dir.getFileName()));
+        return dir.toRealPath().equals(parent.toRealPath().resolve(dir.getFileName()));
+    }
+
+    /** Moves the profiles and heap dumps spark saved in {@code oldDir}; links are left alone. */
+    private static void moveSavedFiles(Path oldDir, Path dumpDir, List<String> changes, BiConsumer<String, IOException> onFailure) {
+        if (!Files.isDirectory(oldDir)) {
+            return;
+        }
+        List<Path> saved = new ArrayList<>();
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(oldDir)) {
+            for (Path file : files) {
+                if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && SAVED_FILE.matcher(file.getFileName().toString()).matches()) {
+                    saved.add(file);
+                }
+            }
+        } catch (IOException e) {
+            onFailure.accept("Failed to look for spark's saved files in " + oldDir, e);
+            return;
+        }
+        for (Path file : saved) {
+            Path target = dumpDir.resolve(file.getFileName());
+            if (Files.exists(target)) {
+                continue;
+            }
+            try {
+                Files.createDirectories(dumpDir);
+                Files.move(file, target);
+                changes.add("moved " + file + " to " + target);
+            } catch (IOException e) {
+                onFailure.accept("Failed to move " + file + " to " + target, e);
+            }
+        }
     }
 
     private static void moveIf(Path file, Path targetDir, Predicate<JsonElement> check, List<String> changes, BiConsumer<String, IOException> onFailure) {

@@ -63,7 +63,7 @@ public class Forge1710SparkMod {
         this.dataDirectory = configDir.resolveSibling("spark");
         this.dumpDirectory = this.dataDirectory.resolve("dumps");
         boolean client = FMLCommonHandler.instance().getSide() == Side.CLIENT;
-        for (String change : Forge1710LegacyFiles.migrate(configDir, sparkConfigDir, this.dataDirectory, client, e.getModLog()::warn)) {
+        for (String change : Forge1710LegacyFiles.migrate(configDir, sparkConfigDir, this.dataDirectory, this.dumpDirectory, client, e.getModLog()::warn)) {
             e.getModLog().info(change);
         }
         if (Forge1710LegacyFiles.hasUnmovedConfig(configDir, sparkConfigDir)) {
