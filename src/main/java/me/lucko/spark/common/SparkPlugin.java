@@ -54,11 +54,30 @@ public interface SparkPlugin extends Logger {
     String getVersion();
 
     /**
-     * Gets the plugins storage/configuration directory.
+     * Gets the directory of the activity log and temporary files. Settings and saved files default to it too, see
+     * {@link #getConfigDirectory()} and {@link #getSaveDirectory()}.
      *
      * @return the plugin directory
      */
     Path getPluginDirectory();
+
+    /**
+     * Gets the directory of the plugin's config.json.
+     *
+     * @return the config directory
+     */
+    default Path getConfigDirectory() {
+        return getPluginDirectory();
+    }
+
+    /**
+     * Gets the directory of profiles, heap summaries and heap dumps saved to a file.
+     *
+     * @return the save directory
+     */
+    default Path getSaveDirectory() {
+        return getPluginDirectory();
+    }
 
     /**
      * Gets the name used for the plugin command.

@@ -82,7 +82,17 @@ public abstract class Forge1710SparkPlugin implements SparkPlugin {
 
     @Override
     public Path getPluginDirectory() {
+        return this.mod.getDataDirectory();
+    }
+
+    @Override
+    public Path getConfigDirectory() {
         return this.mod.getConfigDirectory();
+    }
+
+    @Override
+    public Path getSaveDirectory() {
+        return this.mod.getDumpDirectory();
     }
 
     @Override

@@ -64,8 +64,9 @@ What reports show:
 
 How it behaves:
 
-- **Mod id** is `sparkNH` (upstream: `spark`). Commands, permissions and the `config/spark/` folder are unchanged.
+- **Mod id** is `sparkNH` (upstream: `spark`). Commands and permissions are unchanged.
   Worlds last opened with the old id log "saved with mod spark which appears to be missing" once; it's harmless.
+- **Files**: settings are in `config/spark/`, the activity log and temporary files in `spark/`, and saved profiles and heap dumps in `spark/dumps/` (upstream: all directly in `config/`).
 - `/spark health` prints in chat as before; the live dashboard needs `/spark health dashboard` and can be closed with
   `/spark health stop` (upstream opens it on bare `/spark health`).
 - The background profiler starts again when any profiler you started ends: stopped, timed out or cancelled
@@ -100,10 +101,9 @@ On a server, commands need op (or being the host of a LAN or single-player world
 
 Upstream's [documentation](https://spark.lucko.me/docs) covers every command and flag in detail.
 
-spark keeps its files in `config/spark/`: `config.json` (optional settings), the activity log, temporary files,
-heap dumps and profiles saved with `--save-to-file`. On startup, `config.json` and the activity log left directly in
-`config/` by older versions are moved there, and the old `config/tmp` folders are cleared of spark's files. Heap dumps
-and saved profiles from older versions stay where they are.
+On startup, spark moves the settings, activity log, saved profiles and heap dumps that older versions left in `config/`
+or `config/spark/` to the folders listed under **Files** above, and clears its old `tmp` folders there. A file that
+already exists in the new folder is never overwritten.
 
 If `config.json` can't be read (a typo, say), spark logs a warning and uses default settings, and leaves the file
 alone so you can fix it. An unreadable activity log is started over. Both files are saved in a way that a crash

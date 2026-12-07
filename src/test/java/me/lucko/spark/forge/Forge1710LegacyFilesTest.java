@@ -49,18 +49,20 @@ public class Forge1710LegacyFilesTest {
     private static final BiConsumer<String, IOException> NO_FAILURES = (message, e) -> fail(message, e);
 
     @Test
-    public void movesSparkFilesAndRemovesOldTempFolders(@TempDir Path config) throws Exception {
+    public void movesSparkFilesAndRemovesOldTempFolders(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         write(config.resolve("config.json"), SPARK_CONFIG);
         write(config.resolve("activity.json"), ACTIVITY_LOG);
         new TemporaryFiles(config.resolve("tmp")); // creates the folder with spark's about.txt
         write(config.resolve("tmp").resolve("spark-1a2b-profile-data.jfr.tmp"), "x");
         new TemporaryFiles(config.resolve("tmp-client"));
-        Path spark = config.resolve("spark");
+        Path sparkConfig = config.resolve("spark");
+        Path data = minecraft.resolve("spark");
 
-        assertEquals(4, Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).size());
+        assertEquals(4, migrate(minecraft, config, true, NO_FAILURES).size());
 
-        assertEquals(SPARK_CONFIG, read(spark.resolve("config.json")));
-        assertEquals(ACTIVITY_LOG, read(spark.resolve("activity.json")));
+        assertEquals(SPARK_CONFIG, read(sparkConfig.resolve("config.json")));
+        assertEquals(ACTIVITY_LOG, read(data.resolve("activity.json")));
         assertFalse(Files.exists(config.resolve("config.json")));
         assertFalse(Files.exists(config.resolve("activity.json")));
         assertFalse(Files.exists(config.resolve("tmp")));
@@ -68,25 +70,28 @@ public class Forge1710LegacyFilesTest {
     }
 
     @Test
-    public void leavesOtherModsFilesAlone(@TempDir Path config) throws Exception {
+    public void leavesOtherModsFilesAlone(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         write(config.resolve("config.json"), "{\"someOtherMod\":true}");
         write(config.resolve("activity.json"), "[{\"user\":{\"type\":\"player\",\"name\":\"x\"},\"time\":1,\"type\":\"Profiler\"}]");
         write(config.resolve("tmp").resolve("about.txt"), "# What is this directory?\n\nSomething else.\n");
         write(config.resolve("tmp").resolve("nested").resolve("unrelated.bin"), "x");
-        Path spark = config.resolve("spark");
+        Path sparkConfig = config.resolve("spark");
+        Path data = minecraft.resolve("spark");
 
-        assertTrue(Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).isEmpty());
+        assertTrue(migrate(minecraft, config, true, NO_FAILURES).isEmpty());
 
         assertTrue(Files.exists(config.resolve("config.json")));
         assertTrue(Files.exists(config.resolve("activity.json")));
         assertTrue(Files.exists(config.resolve("tmp").resolve("about.txt")));
         assertTrue(Files.exists(config.resolve("tmp").resolve("nested").resolve("unrelated.bin")));
-        assertFalse(Files.exists(spark));
+        assertFalse(Files.exists(sparkConfig));
+        assertFalse(Files.exists(data));
     }
 
     @Test
-    public void leavesEmptyOrLooseActivityLogs(@TempDir Path config) throws Exception {
-        Path spark = config.resolve("spark");
+    public void leavesEmptyOrLooseActivityLogs(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         for (String log : new String[]{
                 "[]",
                 ACTIVITY_LOG.replace("\"time\":1", "\"time\":1,\"extra\":2"),
@@ -94,17 +99,18 @@ public class Forge1710LegacyFilesTest {
                 ACTIVITY_LOG.replace("\"value\":\"u\"", "\"value\":{}")
         }) {
             write(config.resolve("activity.json"), log);
-            assertTrue(Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).isEmpty(), log);
+            assertTrue(migrate(minecraft, config, true, NO_FAILURES).isEmpty(), log);
         }
     }
 
     @Test
-    public void keepsOtherFilesInOldTempFolders(@TempDir Path config) throws Exception {
+    public void keepsOtherFilesInOldTempFolders(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         new TemporaryFiles(config.resolve("tmp"));
         write(config.resolve("tmp").resolve("spark-1a2b-libasyncProfiler.so.tmp"), "x");
         write(config.resolve("tmp").resolve("unrelated.bin"), "x");
 
-        assertEquals(1, Forge1710LegacyFiles.migrate(config, config.resolve("spark"), true, NO_FAILURES).size());
+        assertEquals(1, migrate(minecraft, config, true, NO_FAILURES).size());
 
         assertFalse(Files.exists(config.resolve("tmp").resolve("about.txt")));
         assertFalse(Files.exists(config.resolve("tmp").resolve("spark-1a2b-libasyncProfiler.so.tmp")));
@@ -112,77 +118,82 @@ public class Forge1710LegacyFilesTest {
     }
 
     @Test
-    public void neverOverwritesNewFiles(@TempDir Path config) throws Exception {
+    public void neverOverwritesNewFiles(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         write(config.resolve("config.json"), SPARK_CONFIG);
-        Path spark = config.resolve("spark");
-        write(spark.resolve("config.json"), "{\"viewerUrl\":\"new\"}");
+        Path sparkConfig = config.resolve("spark");
+        write(sparkConfig.resolve("config.json"), "{\"viewerUrl\":\"new\"}");
 
-        assertTrue(Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).isEmpty());
+        assertTrue(migrate(minecraft, config, true, NO_FAILURES).isEmpty());
 
-        assertEquals("{\"viewerUrl\":\"new\"}", read(spark.resolve("config.json")));
+        assertEquals("{\"viewerUrl\":\"new\"}", read(sparkConfig.resolve("config.json")));
         assertEquals(SPARK_CONFIG, read(config.resolve("config.json")));
     }
 
     @Test
     @EnabledOnOs(OS.WINDOWS) // FileInputStream blocks renames only on Windows
-    public void copiesConfigThatCannotBeMoved(@TempDir Path config) throws Exception {
+    public void copiesConfigThatCannotBeMoved(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         write(config.resolve("config.json"), SPARK_CONFIG);
-        Path spark = config.resolve("spark");
+        Path sparkConfig = config.resolve("spark");
 
         assumeOpenFilesBlockRenames(config);
 
         List<String> changes;
         try (FileInputStream held = new FileInputStream(config.resolve("config.json").toFile())) {
-            changes = Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES);
+            changes = migrate(minecraft, config, true, NO_FAILURES);
         }
 
         assertEquals(1, changes.size());
         assertTrue(changes.get(0).startsWith("copied"), changes.get(0));
-        assertEquals(SPARK_CONFIG, read(spark.resolve("config.json")));
+        assertEquals(SPARK_CONFIG, read(sparkConfig.resolve("config.json")));
         assertTrue(Files.exists(config.resolve("config.json")));
-        try (java.util.stream.Stream<Path> files = Files.list(spark)) {
+        try (java.util.stream.Stream<Path> files = Files.list(sparkConfig)) {
             assertEquals(1, files.count()); // no staging file left
         }
     }
 
     @Test
-    public void keepsExistingPartialFile(@TempDir Path config) throws Exception {
+    public void keepsExistingPartialFile(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         assumeWindows();
         write(config.resolve("config.json"), SPARK_CONFIG);
-        Path spark = config.resolve("spark");
-        write(spark.resolve("config.json.partial"), "mine");
+        Path sparkConfig = config.resolve("spark");
+        write(sparkConfig.resolve("config.json.partial"), "mine");
 
         try (FileInputStream held = new FileInputStream(config.resolve("config.json").toFile())) {
-            Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES);
+            migrate(minecraft, config, true, NO_FAILURES);
         }
 
-        assertEquals("mine", read(spark.resolve("config.json.partial")));
-        assertEquals(SPARK_CONFIG, read(spark.resolve("config.json")));
+        assertEquals("mine", read(sparkConfig.resolve("config.json.partial")));
+        assertEquals(SPARK_CONFIG, read(sparkConfig.resolve("config.json")));
     }
 
     @Test
-    public void staysInConfigWhenConfigCannotBeMoved(@TempDir Path config) throws Exception {
+    public void staysInConfigWhenConfigCannotBeMoved(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         write(config.resolve("config.json"), SPARK_CONFIG);
         write(config.resolve("activity.json"), ACTIVITY_LOG);
-        Path spark = config.resolve("spark");
-        write(spark, "not a folder"); // nothing can be created in it
+        Path sparkConfig = config.resolve("spark");
+        write(sparkConfig, "not a folder"); // nothing can be created in it
 
         List<String> failures = new ArrayList<>();
-        assertTrue(Forge1710LegacyFiles.migrate(config, spark, true, (message, e) -> failures.add(message)).isEmpty());
+        migrate(minecraft, config, true, (message, e) -> failures.add(message));
 
         assertEquals(1, failures.size());
-        assertTrue(Forge1710LegacyFiles.hasUnmovedConfig(config, spark));
-        assertTrue(Files.exists(config.resolve("activity.json")));
+        assertTrue(Forge1710LegacyFiles.hasUnmovedConfig(config, sparkConfig));
+        assertEquals(ACTIVITY_LOG, read(minecraft.resolve("spark").resolve("activity.json")));
     }
 
     @Test
-    public void skipsLinkedTempFolders(@TempDir Path config, @TempDir Path elsewhere) throws Exception {
+    public void skipsLinkedTempFolders(@TempDir Path minecraft, @TempDir Path elsewhere) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         new TemporaryFiles(elsewhere);
         write(elsewhere.resolve("spark-1a2b-profile-data.jfr.tmp"), "x");
         Path link = config.resolve("tmp");
         assumeTrue(link(link, elsewhere), "cannot create a symlink or junction here");
         try {
-            assertTrue(Forge1710LegacyFiles.migrate(config, config.resolve("spark"), true, NO_FAILURES).isEmpty());
+            assertTrue(migrate(minecraft, config, true, NO_FAILURES).isEmpty());
         } finally {
             Files.delete(link); // removes the link only; @TempDir cleanup can't handle junctions
         }
@@ -192,16 +203,18 @@ public class Forge1710LegacyFilesTest {
     }
 
     @Test
-    public void serversLeaveTheClientTempFolder(@TempDir Path config) throws Exception {
+    public void serversLeaveTheClientTempFolder(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         new TemporaryFiles(config.resolve("tmp-client"));
 
-        assertTrue(Forge1710LegacyFiles.migrate(config, config.resolve("spark"), false, NO_FAILURES).isEmpty());
+        assertTrue(migrate(minecraft, config, false, NO_FAILURES).isEmpty());
 
         assertTrue(Files.exists(config.resolve("tmp-client").resolve("about.txt")));
     }
 
     @Test
-    public void copiesLinkedConfigAndKeepsTheLink(@TempDir Path config) throws Exception {
+    public void copiesLinkedConfigAndKeepsTheLink(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
         write(config.resolve("shared.json"), SPARK_CONFIG);
         Path link = config.resolve("config.json");
         try {
@@ -209,13 +222,77 @@ public class Forge1710LegacyFilesTest {
         } catch (IOException | UnsupportedOperationException e) {
             assumeTrue(false, "cannot create a symlink here");
         }
-        Path spark = config.resolve("spark");
+        Path sparkConfig = config.resolve("spark");
 
-        assertEquals(1, Forge1710LegacyFiles.migrate(config, spark, true, NO_FAILURES).size());
+        assertEquals(1, migrate(minecraft, config, true, NO_FAILURES).size());
 
-        assertEquals(SPARK_CONFIG, read(spark.resolve("config.json")));
+        assertEquals(SPARK_CONFIG, read(sparkConfig.resolve("config.json")));
         assertTrue(Files.isSymbolicLink(link));
-        assertFalse(Files.isSymbolicLink(spark.resolve("config.json")));
+        assertFalse(Files.isSymbolicLink(sparkConfig.resolve("config.json")));
+    }
+
+    @Test
+    public void movesFilesFromThe1_0Folder(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
+        Path sparkConfig = config.resolve("spark");
+        write(sparkConfig.resolve("config.json"), SPARK_CONFIG);
+        write(sparkConfig.resolve("activity.json"), ACTIVITY_LOG);
+        write(sparkConfig.resolve("profile-2026-01-02_03.04.05.sparkprofile"), "p");
+        write(sparkConfig.resolve("heapsummary-2026-01-02_03.04.05.sparkheap"), "s");
+        write(sparkConfig.resolve("heap-2026-01-02_03.04.05.hprof"), "h");
+        write(sparkConfig.resolve("profile-notes.txt"), "mine");
+        new TemporaryFiles(sparkConfig.resolve("tmp"));
+        new TemporaryFiles(sparkConfig.resolve("tmp-client"));
+        Path data = minecraft.resolve("spark");
+        Path dumps = data.resolve("dumps");
+
+        assertEquals(6, migrate(minecraft, config, true, NO_FAILURES).size());
+
+        assertEquals(SPARK_CONFIG, read(sparkConfig.resolve("config.json")));
+        assertEquals(ACTIVITY_LOG, read(data.resolve("activity.json")));
+        assertEquals("p", read(dumps.resolve("profile-2026-01-02_03.04.05.sparkprofile")));
+        assertEquals("s", read(dumps.resolve("heapsummary-2026-01-02_03.04.05.sparkheap")));
+        assertEquals("h", read(dumps.resolve("heap-2026-01-02_03.04.05.hprof")));
+        assertTrue(Files.exists(sparkConfig.resolve("profile-notes.txt")));
+        assertFalse(Files.exists(sparkConfig.resolve("activity.json")));
+        assertFalse(Files.exists(sparkConfig.resolve("tmp")));
+        assertFalse(Files.exists(sparkConfig.resolve("tmp-client")));
+    }
+
+    @Test
+    public void movesSavedFilesFromConfig(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
+        write(config.resolve("heap-2026-01-02_03.04.05.phd"), "h");
+        write(config.resolve("profile.sparkprofile"), "other");
+        Path dumps = minecraft.resolve("spark").resolve("dumps");
+        write(dumps.resolve("profile-2026-01-02_03.04.05.sparkprofile"), "new");
+        write(config.resolve("profile-2026-01-02_03.04.05.sparkprofile"), "old");
+
+        assertEquals(1, migrate(minecraft, config, false, NO_FAILURES).size());
+
+        assertEquals("h", read(dumps.resolve("heap-2026-01-02_03.04.05.phd")));
+        assertEquals("new", read(dumps.resolve("profile-2026-01-02_03.04.05.sparkprofile")));
+        assertEquals("old", read(config.resolve("profile-2026-01-02_03.04.05.sparkprofile")));
+        assertTrue(Files.exists(config.resolve("profile.sparkprofile")));
+    }
+
+    @Test
+    public void prefersThe1_0ActivityLog(@TempDir Path minecraft) throws Exception {
+        Path config = Files.createDirectories(minecraft.resolve("config"));
+        String older = ACTIVITY_LOG.replace("\"time\":1", "\"time\":0");
+        write(config.resolve("activity.json"), older);
+        write(config.resolve("spark").resolve("activity.json"), ACTIVITY_LOG);
+
+        migrate(minecraft, config, false, NO_FAILURES);
+
+        assertEquals(ACTIVITY_LOG, read(minecraft.resolve("spark").resolve("activity.json")));
+        assertEquals(older, read(config.resolve("activity.json")));
+    }
+
+    /** Runs the migration with the folders of an instance: {@code config/spark/} for settings, {@code spark/} for data. */
+    private static List<String> migrate(Path minecraft, Path config, boolean client, BiConsumer<String, IOException> onFailure) {
+        Path data = minecraft.resolve("spark");
+        return Forge1710LegacyFiles.migrate(config, config.resolve("spark"), data, data.resolve("dumps"), client, onFailure);
     }
 
     private static boolean link(Path link, Path target) throws Exception {
