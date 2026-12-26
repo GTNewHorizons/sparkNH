@@ -23,6 +23,7 @@ package me.lucko.spark.common.command.modules;
 import com.google.common.collect.ImmutableMap;
 import me.lucko.spark.common.SparkPlatform;
 import me.lucko.spark.common.sampler.Sampler;
+import me.lucko.spark.common.util.config.FileConfiguration;
 import me.lucko.spark.test.plugin.TestCommandSender;
 import me.lucko.spark.test.plugin.TestSparkPlugin;
 import org.junit.jupiter.api.Test;
@@ -41,6 +42,35 @@ public class SamplerModuleTest {
 
     private static void run(SparkPlatform platform, String... args) throws Exception {
         platform.executeCommand(TestCommandSender.INSTANCE, args).get(30, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void testBackgroundProfilerIsOffByDefault(@TempDir Path directory) throws Exception {
+        Path file = directory.resolve("config.json");
+        try (TestSparkPlugin plugin = new TestSparkPlugin(directory)) {
+            SparkPlatform platform = plugin.platform();
+            assertNull(platform.getSamplerContainer().getActiveSampler());
+
+            // written down so it can be found and turned on
+            FileConfiguration config = new FileConfiguration(file);
+            assertTrue(config.contains("backgroundProfiler"));
+            assertFalse(config.getBoolean("backgroundProfiler", true));
+
+            // nor does it start after a profiler someone started
+            run(platform, "profiler", "start", "--force-java-sampler");
+            run(platform, "profiler", "cancel");
+            assertNull(platform.getSamplerContainer().getActiveSampler());
+        }
+
+        FileConfiguration config = new FileConfiguration(file);
+        config.setBoolean("backgroundProfiler", true);
+        config.setString("backgroundProfilerEngine", "java");
+        config.save();
+        try (TestSparkPlugin plugin = new TestSparkPlugin(directory)) {
+            Sampler background = plugin.platform().getSamplerContainer().getActiveSampler();
+            assertNotNull(background);
+            assertTrue(background.isRunningInBackground());
+        }
     }
 
     @Test

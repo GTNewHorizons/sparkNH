@@ -35,10 +35,9 @@ public class BackgroundSamplerManager {
     private static final String OPTION_THREAD_GROUPER = "backgroundProfilerThreadGrouper";
     private static final String OPTION_THREAD_DUMPER = "backgroundProfilerThreadDumper";
 
-    private static final String MARKER_FAILED = "_marker_background_profiler_failed";
-
     private final SparkPlatform platform;
     private final Configuration configuration;
+    private final boolean supported;
     private final boolean enabled;
     private boolean closed = false; // guarded by this
 
@@ -46,49 +45,24 @@ public class BackgroundSamplerManager {
         this.platform = platform;
         this.configuration = configuration;
 
-        PlatformInfo.Type type = this.platform.getPlugin().getPlatformInfo().getType();
-        this.enabled = type != PlatformInfo.Type.CLIENT && this.configuration.getBoolean(OPTION_ENABLED, type == PlatformInfo.Type.SERVER);
+        this.supported = this.platform.getPlugin().getPlatformInfo().getType() != PlatformInfo.Type.CLIENT;
+        this.enabled = this.supported && this.configuration.getBoolean(OPTION_ENABLED, false); // GTNH: off by default
     }
 
     public void initialise() {
+        // write the option down, so it's easy to find and turn on
+        if (this.supported && !this.configuration.contains(OPTION_ENABLED)) {
+            this.configuration.setBoolean(OPTION_ENABLED, false);
+            this.configuration.save();
+        }
+
         if (!this.enabled) {
             return;
         }
 
-        // are we enabling the background profiler by default for the first time?
-        boolean didEnableByDefault = false;
-        if (!this.configuration.contains(OPTION_ENABLED)) {
-            this.configuration.setBoolean(OPTION_ENABLED, true);
-            didEnableByDefault = true;
-        }
-
-        // did the background profiler fail to start on the previous attempt?
-        if (this.configuration.getBoolean(MARKER_FAILED, false)) {
-            this.platform.getPlugin().log(Level.WARNING, "It seems the background profiler failed to start when spark was last enabled. Sorry about that!");
-            this.platform.getPlugin().log(Level.WARNING, "In the future, spark will try to use the built-in Java profiling engine instead.");
-
-            this.configuration.remove(MARKER_FAILED);
-            this.configuration.setString(OPTION_ENGINE, "java");
-            this.configuration.save();
-        }
-
         this.platform.getPlugin().log(Level.INFO, "Starting background profiler...");
-
-        if (didEnableByDefault) {
-            // set the failed marker and save before we try to start the profiler,
-            // then remove the marker afterwards if everything goes ok!
-            this.configuration.setBoolean(MARKER_FAILED, true);
-            this.configuration.save();
-        }
-
         try {
             startSampler();
-
-            if (didEnableByDefault) {
-                this.configuration.remove(MARKER_FAILED);
-                this.configuration.save();
-            }
-
         } catch (Throwable e) {
             this.platform.getPlugin().log(Level.WARNING, "Failed to start background profiler.", e);
         }

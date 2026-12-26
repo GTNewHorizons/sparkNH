@@ -69,7 +69,10 @@ How it behaves:
 - **Files**: settings are in `config/spark/`, the activity log and temporary files in `spark/`, and saved profiles and heap dumps in `spark/dumps/` (upstream: all directly in `config/`).
 - `/spark health` prints in chat as before; the live dashboard needs `/spark health dashboard` and can be closed with
   `/spark health stop` (upstream opens it on bare `/spark health`).
-- The background profiler starts again when any profiler you started ends: stopped, timed out or cancelled
+- **The background profiler is off by default** (upstream: on for servers). To have spark always profile the server,
+  single player included, set `"backgroundProfiler": true` in `config/spark/config.json` and restart; on Linux and
+  macOS, `"backgroundProfilerEngine": "java"` avoids async-profiler.
+- When it's on, the background profiler starts again when any profiler you started ends: stopped, timed out or cancelled
   (upstream: only after `profiler stop`). Cancelling the background profiler itself still turns it off.
 - `/sparkc`: a timed profile that ends after you left the world still uploads. Its link goes to the game log and to
   the chat history you see when you join a world again.

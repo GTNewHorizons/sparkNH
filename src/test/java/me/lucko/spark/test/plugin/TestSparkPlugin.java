@@ -55,7 +55,6 @@ public class TestSparkPlugin implements SparkPlugin, AutoCloseable {
     public TestSparkPlugin(Path directory, Map<String, String> config) {
         this.directory = directory;
         this.props = new HashMap<>(config);
-        this.props.putIfAbsent("backgroundProfiler", "false");
 
         this.props.forEach((k, v) -> System.setProperty("spark." + k, v));
         this.platform = new SparkPlatform(this);
