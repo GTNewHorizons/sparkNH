@@ -48,6 +48,7 @@ public final class Forge1710TickDetails implements TickDetails.Provider {
     private final MinecraftServer server;
     private final ChunkLoadTracker chunkLoads;
     private final Forge1710WorldTicks worldTicks;
+    private boolean saving = saving(); // as the tick started: a backup starting after the save turns saving off
 
     public Forge1710TickDetails(MinecraftServer server, ChunkLoadTracker chunkLoads, Forge1710WorldTicks worldTicks) {
         this.server = server;
@@ -69,6 +70,7 @@ public final class Forge1710TickDetails implements TickDetails.Provider {
     public void onTickStart() {
         this.chunkLoads.startTick();
         this.worldTicks.startTick();
+        this.saving = saving();
     }
 
     @Override
@@ -120,7 +122,7 @@ public final class Forge1710TickDetails implements TickDetails.Provider {
                 // public: can't happen
             }
         }
-        return every > 0 && tick % every == 0 && saving();
+        return every > 0 && tick % every == 0 && this.saving;
     }
 
     /** false after /save-off: the save tick then only saves the players. */
